@@ -174,6 +174,7 @@ pub struct UndoLog {
     pub run_id: String,               // UUIDv4
     pub timestamp: DateTime<Utc>,
     pub consumed: bool,
+    pub partial: bool,                // true if log was written after Ctrl-C interruption
     pub operations: Vec<FileOp>,
 }
 
@@ -234,6 +235,22 @@ pub struct Config {
     pub threads: usize,               // 0 = rayon default (all cores)
     pub quiet: bool,
     pub output: OutputMode,
+    pub fallbacks: TokenFallbacks,    // [fallbacks] table in TOML
+}
+
+/// Per-token fallback strings used when metadata is absent.
+/// Each field defaults to an empty string if not configured.
+pub struct TokenFallbacks {
+    pub camera_make: String,
+    pub camera_model: String,
+    pub lens_model: String,
+    pub focal_length: String,
+    pub iso: String,
+    pub aperture: String,
+    pub shutter: String,
+    pub codec: String,
+    pub resolution: String,
+    pub fps: String,
 }
 
 pub enum OutputMode {

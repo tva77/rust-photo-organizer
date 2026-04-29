@@ -73,17 +73,19 @@ forg info <FILE> [--output human|json]
 Reverse all file operations from the most recent run.
 
 ```
-forg undo [--undo-log <PATH>]
+forg undo [--undo-log <PATH>] [--dry-run] [--output human|json]
 ```
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--undo-log <PATH>` | path | `<cwd>/.forg-undo.json` | Explicit undo log path |
+| `--dry-run` | bool | false | Print planned reversals without executing them |
+| `--output` | `human\|json` | `human` | Output format |
 
 **Exit codes**:
 - `0` — All operations reversed
 - `1` — Partial reversal (some files already moved/deleted)
-- `2` — No undo log found / log already consumed
+- `4` — No undo log found at the expected path, log already consumed, or explicit `--undo-log` path not found
 
 ---
 
@@ -173,9 +175,9 @@ forg preset delete <NAME>
 |------|---------|
 | `0` | Success — all operations completed |
 | `1` | Partial success — some files had per-file errors |
-| `2` | Fatal error — no undo log, log consumed, or fatal batch failure |
+| `2` | Fatal error — unrecoverable batch failure (e.g., destination filesystem unavailable, executor panic) |
 | `3` | Bad arguments — invalid pattern or missing uniqueness token |
-| `4` | Path not found — source, dest, preset, or undo log path missing |
+| `4` | Path not found — source, dest, preset, undo log, or import file path missing or not found |
 
 > **Stability**: Exit codes are a public contract. Adding or changing codes is a MAJOR version bump.
 
@@ -208,4 +210,6 @@ forg preset delete <NAME>
 | `{ext}` | File extension | lowercase | `cr3` |
 
 **Illegal character sanitisation**: `/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|` → `-`  
-**Fallback for missing values**: empty string (token omitted from filename) unless configured otherwise in `.forg.toml`.
+**Fallback for missing values**: empty string (token omitted from filename) unless configured otherwise in the `[fallbacks]` table in `.forg.toml` or `~/.config/forg/config.toml`.  
+**`--on-conflict rename` suffix format**: When auto-suffix is applied, the suffix `_1`, `_2`, … (incrementing integer, no zero-padding) is appended to the filename stem before the extension (e.g., `2024-04-28_EOS-R5_0001.cr3` → `2024-04-28_EOS-R5_0001_1.cr3`). This format is a public contract — changes require a MINOR version bump.  
+**`ConflictMode` canonical definition**: The `skip | overwrite | rename` values correspond to the `ConflictMode` enum defined in `data-model.md §4`.

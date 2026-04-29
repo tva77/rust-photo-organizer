@@ -31,6 +31,6 @@
 
 ## Outstanding Items
 
-- [ ] Clarify `{seq}` counter scope: per-destination-folder reset vs. global batch counter (currently assumed per-folder in Assumptions)
-- [ ] Confirm undo log storage location: alongside destination files vs. `~/.config/forg/logs/` (currently assumed alongside destination)
-- [ ] Confirm whether a Windows `.msi` installer is needed for v1.0 (currently assumed not required)
+- [x] Clarify `{seq}` counter scope: per-destination-folder reset vs. global batch counter (currently assumed per-folder in Assumptions) *(Addressed in Assumptions and data-model.md: "per-destination-folder reset" is the defined behavior.)*
+- [x] Confirm undo log storage location: alongside destination files vs. `~/.config/forg/logs/` (currently assumed alongside destination) *(Addressed in Assumptions: "written to the destination directory".)*
+- [x] Confirm whether a Windows `.msi` installer is needed for v1.0 (currently assumed not required) *(Addressed in Assumptions: "Windows installer (`.msi`) is not required for v1.0; a `.zip` binary is sufficient.")*

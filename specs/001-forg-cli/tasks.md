@@ -145,17 +145,17 @@ Single-project layout per `plan.md` — all source under `src/`, tests under `te
 
 **Goal**: `forg undo` reads `.forg-undo.json` and reverses all file operations; undo log written after every successful mutating run; log marked `consumed: true` after use.
 
-**Independent Test**: `cargo test --test undo` — run, then undo, verify all files back at original paths; verify consumed flag; verify exit 2 when no log present.
+**Independent Test**: `cargo test --test undo` — run, then undo, verify all files back at original paths; verify consumed flag; verify exit 4 when no log present.
 
 ### Implementation for User Story 6
 
-- [ ] T044 [P] [US6] Implement `UndoLog` and `FileOp` structs with serde in `src/undo/log.rs`; implement `UndoLog::write(path, ops)` using a temp-then-rename atomic write; implement `UndoLog::read(path)` returning `Err` on missing/consumed log (exit 2)
+- [ ] T044 [P] [US6] Implement `UndoLog` and `FileOp` structs with serde in `src/undo/log.rs` (including `partial: bool` field per data-model.md); implement `UndoLog::write(path, ops)` using a temp-then-rename atomic write; implement `UndoLog::read(path)` returning `Err` on missing/consumed log (exit 4)
 - [ ] T045 [US6] Integrate undo log write into `src/pipeline/executor.rs`: after all operations complete (and at least one succeeded), call `UndoLog::write` with operations in execution order; on `--dry-run` do not write log
-- [ ] T046 [US6] Implement `forg undo` handler in `src/cli/undo.rs`: load log → validate not consumed → reverse `operations` slice → move/copy each file back → set `consumed: true` → write log back; on any file reversal error: continue, collect errors, exit 1; log missing or consumed → exit 2
+- [ ] T046 [US6] Implement `forg undo` handler in `src/cli/undo.rs`: load log → validate not consumed → reverse `operations` slice → move/copy each file back → set `consumed: true` → write log back; on any file reversal error: continue, collect errors, exit 1; log missing or consumed → exit 4; support `--dry-run` flag (print planned reversals, no mutations); support `--output json` (emit JSON reversal report to stdout per contracts/cli-schema.md)
 - [ ] T047 [US6] Implement Ctrl-C handler in `src/main.rs` using `ctrlc` crate: on SIGINT, signal rayon workers to drain, write partial undo log (marking it as partial via a `partial: true` field), exit 1
-- [ ] T048 [US6] Write integration test `tests/integration/undo.rs` covering both US-6 acceptance scenarios (full reversal with consumed flag, exit 2 on missing log)
+- [ ] T048 [US6] Write integration test `tests/integration/undo.rs` covering both US-6 acceptance scenarios (full reversal with consumed flag, exit 4 on missing log)
 
-**Checkpoint**: `cargo test --test undo` passes; full run-then-undo lifecycle restores all files; undo log present after run, absent-or-consumed after undo.
+**Checkpoint**: `cargo test --test undo` passes; full run-then-undo lifecycle restores all files; undo log present after run, absent-or-consumed after undo; `forg undo --dry-run` prints planned reversals without mutating files.
 
 ---
 
@@ -164,13 +164,16 @@ Single-project layout per `plan.md` — all source under `src/`, tests under `te
 **Purpose**: Throughput benchmark, memory validation, `forg info` human output, config hierarchy edge cases, and final quality gates.
 
 - [ ] T049 [P] Implement full `forg info` human-readable output in `src/cli/info.rs`: print labelled table of all non-None metadata fields to stdout; exit 4 if file not found
+- [ ] T049b [P] Write integration test `tests/integration/info.rs` covering: human output for a file with full EXIF, JSON output (`--output json`) matches expected schema, exit 4 on non-existent file, graceful output for a file with no parseable metadata
 - [ ] T050 [P] Implement throughput benchmark in `benches/throughput.rs`: generate 500 synthetic JPEG files with valid EXIF in a temp dir; measure `forg run` pipeline via `criterion`; assert ≥ 500 files/min (CI regression gate)
 - [ ] T051 [P] Add `--threads` flag wiring in `src/cli/run.rs` to `rayon::ThreadPoolBuilder::new().num_threads(n).build_global()` before pipeline starts; `0` → rayon default
 - [ ] T052 Implement `forg run --copy` mode in `src/pipeline/executor.rs`: skip delete-source step; write `op: "copy"` in undo log entries
+- [ ] T052b Write integration test in `tests/integration/copy_undo.rs` covering: `--copy` run verifies source file is not deleted and dest file exists; `forg undo` after a `--copy` run deletes the destination copy and marks log consumed; exit 0 for both
 - [ ] T053 [P] Validate config hierarchy in `src/config/loader.rs`: write unit tests confirming `.forg.toml` (cwd) overrides global config, and CLI flags override both; add `#[cfg(test)]` module in `src/config/loader.rs`
 - [ ] T054 [P] Handle malformed preset TOML gracefully in `src/preset/store.rs`: `load` returns `Err` with descriptive message; `list` skips and logs warning; integration test in `tests/integration/presets.rs`
 - [ ] T055 Validate edge cases from spec: same-dir source/dest warning (not abort), `{seq}` overflow (emit unpaded + warn), filesystem-full mid-batch error collection, 255-byte filename skip — add `#[cfg(test)]` units in relevant modules
 - [ ] T056 [P] Run final quality gates: `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`, `cargo bench --bench throughput` (manual); fix all warnings and format issues
+- [ ] T058 [P] Create CI workflow file (`.github/workflows/ci.yml` or equivalent) with jobs: `test` (`cargo test --all`), `lint` (`cargo clippy -- -D warnings`, `cargo fmt --check`), `bench` (run `cargo bench --bench throughput` on a 500-file synthetic batch and fail if throughput < 500 files/min); pin Rust toolchain version from `rust-toolchain.toml`
 - [ ] T057 [P] Update `quickstart.md` with any MSRV or build flag changes discovered during implementation; verify all commands in `quickstart.md` work against the built binary
 
 ---
