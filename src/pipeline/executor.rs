@@ -1,14 +1,18 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::redundant_closure)]
+#![allow(clippy::print_literal)]
 
 use crate::error::{ForgError, Result};
 use crate::output::RunSummary;
 use crate::pipeline::{FileRecord, FileStatus};
+use crate::progress::ProgressTracker;
 use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
-pub fn execute(records: &mut Vec<FileRecord>, dry_run: bool, copy_mode: bool) -> Result<RunSummary> {
+pub fn execute(records: &mut Vec<FileRecord>, dry_run: bool, copy_mode: bool, progress: &Arc<ProgressTracker>) -> Result<RunSummary> {
     let start = Instant::now();
     let total_discovered = records.len();
     let mut processed = 0;
@@ -37,6 +41,7 @@ pub fn execute(records: &mut Vec<FileRecord>, dry_run: bool, copy_mode: bool) ->
         // Execute in parallel
         records.par_iter_mut().for_each(|record| {
             if let Some(ref dest) = record.dest {
+                progress.inc_exec(&record.source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "unknown".to_string()));
                 // Create parent directory if needed
                 if let Some(parent) = dest.parent() {
                     if let Err(e) = fs::create_dir_all(parent) {

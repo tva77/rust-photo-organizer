@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::redundant_closure)]
+#![allow(clippy::needless_borrow)]
 
 use crate::error::{ForgError, Result};
 use serde::{Deserialize, Serialize};

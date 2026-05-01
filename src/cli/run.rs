@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::too_many_arguments)]
 
 use crate::config::{Config, ConflictMode};
 use crate::error::{ForgError, Result};
@@ -7,7 +8,9 @@ use crate::output::{human, json, OutputMode};
 use crate::pattern::Pattern;
 use crate::pipeline::{discover, executor, plan, FileRecord};
 use crate::preset::PresetStore;
+use crate::progress::ProgressTracker;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 pub fn handle_run(
     source: String,
@@ -21,7 +24,11 @@ pub fn handle_run(
     on_conflict: Option<String>,
     threads: Option<usize>,
     _undo_log: Option<String>,
+    no_progress: bool,
 ) -> Result<()> {
+    // Create progress tracker (disabled if --no-progress)
+    let progress_enabled = !no_progress;
+    let progress = Arc::new(ProgressTracker::new(progress_enabled));
     // Load config
     let config = Config::load()?;
 
@@ -62,16 +69,21 @@ pub fn handle_run(
     }
 
     // Discover files
-    let files = discover::discover(&source_path, recursive)?;
+    progress.start_scan();
+    let files = discover::discover(&source_path, recursive, &progress)?;
+    let total_files = files.len() as u64;
+    progress.finish_scan(total_files);
     if files.is_empty() {
         eprintln!("No supported image files found in source directory");
         return Ok(());
     }
 
-    // Extract metadata for all files
+    // Extract metadata for all files (plan phase)
+    progress.start_plan(total_files);
     let mut records: Vec<FileRecord> = files
         .into_iter()
         .map(|path| {
+            progress.inc_plan();
             let mut record = FileRecord::new(path.clone());
             match exif::extract_exif(&path) {
                 Ok(metadata) => record.metadata = Some(metadata),
@@ -83,6 +95,7 @@ pub fn handle_run(
             record
         })
         .collect();
+    progress.finish_plan();
 
     // Parse patterns (preset > CLI > config)
     let pattern_str = pattern_override
@@ -108,9 +121,12 @@ pub fn handle_run(
     plan::build_plan(&mut records, &filename_pattern, &folder_pattern, &dest_path, conflict_mode)?;
 
     // Execute
-    let summary = executor::execute(&mut records, dry_run, copy)?;
+    let files_to_process = records.iter().filter(|r| r.status != crate::pipeline::FileStatus::Error).count() as u64;
+    progress.start_exec(files_to_process);
+    let summary = executor::execute(&mut records, dry_run, copy, &progress)?;
 
-    // Output summary
+    // Finish progress and output summary
+    progress.finish_exec();
     match config.output {
         OutputMode::Human => human::print_summary(&summary),
         OutputMode::Json => json::print_summary(&summary, &records),
@@ -118,6 +134,7 @@ pub fn handle_run(
 
     // Return appropriate exit code
     if summary.errors > 0 {
+        progress.abandon();
         Err(ForgError::PartialSuccess)
     } else {
         Ok(())

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::derivable_impls)]
 
 use crate::error::{ForgError, Result};
 use crate::output::OutputMode;

@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
 use crate::error::Result;
+use crate::progress::ProgressTracker;
 use std::path::PathBuf;
+use std::sync::Arc;
 use walkdir::{DirEntry, WalkDir};
 
 // Supported image extensions (from research.md §13)
@@ -13,7 +15,7 @@ const IMAGE_EXTENSIONS: &[&str] = &[
     "png", "gif", "bmp", "webp",
 ];
 
-pub fn discover(source: &PathBuf, recursive: bool) -> Result<Vec<PathBuf>> {
+pub fn discover(source: &PathBuf, recursive: bool, progress: &Arc<ProgressTracker>) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut skipped_unknown = 0;
 
@@ -28,6 +30,7 @@ pub fn discover(source: &PathBuf, recursive: bool) -> Result<Vec<PathBuf>> {
             Ok(entry) => {
                 if is_supported_image(&entry) {
                     files.push(entry.path().to_path_buf());
+                    progress.inc_scan();
                 } else if entry.file_type().is_file() {
                     skipped_unknown += 1;
                 }
@@ -54,6 +57,14 @@ fn is_supported_image(entry: &DirEntry) -> bool {
     }
 
     let path = entry.path();
+    
+    // Skip macOS resource fork metadata files
+    if let Some(file_name) = path.file_name() {
+        if file_name.to_string_lossy().starts_with("._") {
+            return false;
+        }
+    }
+
     if let Some(ext) = path.extension() {
         let ext_lower = ext.to_string_lossy().to_lowercase();
         IMAGE_EXTENSIONS.contains(&ext_lower.as_str())

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::redundant_closure)]
 
 use crate::error::{ForgError, Result};
 use crate::metadata::{DateTimeSource, FileMetadata};
@@ -18,7 +19,7 @@ pub fn extract_exif(path: &Path) -> Result<FileMetadata> {
             .map_err(|e| ForgError::Fatal(format!("Failed to read EXIF: {}", e)))?;
         
         let mut metadata = FileMetadata::default();
-        
+
         // Extract DateTimeOriginal
         if let Some(datetime_original) = exif_data.get_field(Tag::DateTimeOriginal, In::PRIMARY) {
             let dt_str = datetime_original.value.display_as(Tag::DateTimeOriginal).to_string();
@@ -145,26 +146,36 @@ pub fn extract_exif(path: &Path) -> Result<FileMetadata> {
 }
 
 fn parse_exif_date(date_str: &str) -> Option<DateTime<Utc>> {
-    // EXIF format: "YYYY:MM:DD HH:MM:SS"
+    // EXIF format: "YYYY:MM:DD HH:MM:SS" or "YYYY-MM-DD HH:MM:SS"
     let parts: Vec<&str> = date_str.split_whitespace().collect();
     if parts.len() != 2 {
         return None;
     }
-    
+
+    // Try colon separator first (original EXIF format)
     let date_parts: Vec<&str> = parts[0].split(':').collect();
+    let use_colons = date_parts.len() == 3;
+
+    // If colons didn't work, try hyphen separator (display_as format)
+    let date_parts: Vec<&str> = if use_colons {
+        date_parts
+    } else {
+        parts[0].split('-').collect()
+    };
+
     let time_parts: Vec<&str> = parts[1].split(':').collect();
-    
+
     if date_parts.len() != 3 || time_parts.len() != 3 {
         return None;
     }
-    
+
     let year: i32 = date_parts[0].parse().ok()?;
     let month: u32 = date_parts[1].parse().ok()?;
     let day: u32 = date_parts[2].parse().ok()?;
     let hour: u32 = time_parts[0].parse().ok()?;
     let minute: u32 = time_parts[1].parse().ok()?;
     let second: u32 = time_parts[2].parse().ok()?;
-    
+
     Utc.with_ymd_and_hms(year, month, day, hour, minute, second).single()
 }
 

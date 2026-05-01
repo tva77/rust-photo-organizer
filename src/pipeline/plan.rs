@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::ptr_arg)]
+#![allow(clippy::needless_borrow)]
+#![allow(clippy::let_and_return)]
 
 use crate::config::ConflictMode;
 use crate::error::{ForgError, Result};

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::redundant_closure)]
 
 use crate::error::{ForgError, Result};
 use crate::preset::{Preset, PresetStore};

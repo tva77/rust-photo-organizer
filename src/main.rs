@@ -8,6 +8,7 @@ mod output;
 mod pattern;
 mod pipeline;
 mod preset;
+mod progress;
 mod undo;
 
 #[cfg(feature = "video")]

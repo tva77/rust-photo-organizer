@@ -39,6 +39,8 @@ pub enum Commands {
         threads: Option<usize>,
         #[arg(long)]
         undo_log: Option<String>,
+        #[arg(long)]
+        no_progress: bool,
     },
     Info {
         file: String,
@@ -101,6 +103,7 @@ pub fn run(cli: Cli) -> Result<(), ForgError> {
             on_conflict,
             threads,
             undo_log,
+            no_progress,
         } => run::handle_run(
             source,
             dest,
@@ -113,6 +116,7 @@ pub fn run(cli: Cli) -> Result<(), ForgError> {
             on_conflict,
             threads,
             undo_log,
+            no_progress,
         ),
         Commands::Info { file, output } => {
             info::handle_info(file, output)

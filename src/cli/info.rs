@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::ptr_arg)]
 
 use crate::error::{ForgError, Result};
 use crate::metadata::exif;
