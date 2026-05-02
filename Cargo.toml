@@ -18,7 +18,13 @@ chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.0", features = ["serde", "v4"] }
 ctrlc = "3.4"
 walkdir = "2.5"
+jwalk = "0.8"
+crossbeam = "0.8"
 regex = "1.12.3"
+tokio = { version = "1", features = ["full"] }
+parking_lot = "0.12"
+bytes = "1"
+libc = "0.2"
 
 [features]
 default = []
@@ -26,3 +32,4 @@ video = ["dep:ffmpeg-next"]
 
 [dev-dependencies]
 criterion = "0.5"
+tempfile = "3"

@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub struct TokenResolver {
-    seq_counters: HashMap<String, u64>,
+    // OPTIMIZATION #9: Use PathBuf keys instead of String to avoid allocation per file
+    seq_counters: HashMap<std::path::PathBuf, u64>,
 }
 
 impl TokenResolver {
@@ -24,7 +25,9 @@ impl TokenResolver {
         source_path: &Path,
         dest_folder: &Path,
     ) -> Result<String, String> {
-        let mut result = String::new();
+        // OPTIMIZATION #11: Pre-size string based on pattern complexity
+        let estimated_capacity = estimate_pattern_capacity(pattern);
+        let mut result = String::with_capacity(estimated_capacity);
 
         for segment in &pattern.segments {
             match segment {
@@ -57,7 +60,9 @@ impl TokenResolver {
         source_path: &Path,
         dest_folder: &Path,
     ) -> Result<String, String> {
-        let mut result = String::new();
+        // OPTIMIZATION #11: Pre-size string based on pattern complexity
+        let estimated_capacity = estimate_pattern_capacity(pattern);
+        let mut result = String::with_capacity(estimated_capacity);
 
         for segment in &pattern.segments {
             match segment {
@@ -109,8 +114,8 @@ impl TokenResolver {
             TokenName::Resolution => metadata.resolution_label.clone().unwrap_or_default(),
             TokenName::Fps => metadata.fps.map(|f| format!("{}fps", f)).unwrap_or_default(),
             TokenName::Seq => {
-                let folder_key = dest_folder.to_string_lossy().to_string();
-                let counter = self.seq_counters.entry(folder_key).or_insert(0);
+                // OPTIMIZATION #9: Use PathBuf key to avoid String allocation
+                let counter = self.seq_counters.entry(dest_folder.to_path_buf()).or_insert(0);
                 *counter += 1;
                 let seq = *counter;
                 
@@ -159,7 +164,7 @@ impl TokenResolver {
     }
 
     #[allow(dead_code)]
-    pub fn reset_seq_counter(&mut self, folder: &str) {
+    pub fn reset_seq_counter(&mut self, folder: &Path) {
         self.seq_counters.remove(folder);
     }
 }
@@ -199,12 +204,35 @@ fn format_with_spec(value: f64, format_spec: &Option<String>) -> String {
     }
 }
 
+/// Estimate required capacity for pattern resolution
+fn estimate_pattern_capacity(pattern: &Pattern) -> usize {
+    let mut capacity = 0;
+    for segment in &pattern.segments {
+        match segment {
+            crate::pattern::PatternSegment::Literal(s) => capacity += s.len(),
+            crate::pattern::PatternSegment::Token(_) => {
+                // Most tokens produce values under 32 chars
+                // (dates, numbers, short strings)
+                capacity += 32;
+            }
+        }
+    }
+    // Add margin for safety
+    capacity + 64
+}
+
 fn sanitize_filename(input: &str) -> String {
     // Replace illegal characters with hyphen
     // Illegal: \ : * ? " < > | (note: / is valid as path separator)
     let illegal = ['\\', ':', '*', '?', '"', '<', '>', '|'];
     
-    let mut result = String::new();
+    // OPTIMIZATION #9 & #11: Check if sanitization is needed before allocating
+    if !input.chars().any(|c| illegal.contains(&c)) {
+        return input.to_string();
+    }
+    
+    // Pre-size result with input capacity
+    let mut result = String::with_capacity(input.len());
     for c in input.chars() {
         if illegal.contains(&c) {
             result.push('-');

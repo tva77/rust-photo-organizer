@@ -4,21 +4,39 @@
 use crate::error::{ForgError, Result};
 use crate::metadata::{DateTimeSource, FileMetadata};
 use chrono::{DateTime, TimeZone, Utc};
-use std::fs;
 use std::path::Path;
 
 use exif::{Field, In, Tag, Value, Reader};
 
+/// Async version of EXIF extraction with optimized I/O
+pub async fn extract_exif_async(path: &Path) -> Result<FileMetadata> {
+    let path = path.to_path_buf();
+    
+    // Run blocking EXIF extraction on dedicated thread pool
+    let metadata = tokio::task::spawn_blocking(move || {
+        extract_exif_internal(&path)
+    }).await.map_err(|e| ForgError::Fatal(format!("Task join error: {}", e)))?;
+    
+    metadata
+}
+
+/// Synchronous EXIF extraction (kept for backward compatibility)
 pub fn extract_exif(path: &Path) -> Result<FileMetadata> {
-        let file = fs::File::open(path)
-            .map_err(|e| ForgError::Io(e))?;
-        
-        let mut bufreader = std::io::BufReader::new(&file);
-        let exif_data = Reader::new()
-            .read_from_container(&mut bufreader)
-            .map_err(|e| ForgError::Fatal(format!("Failed to read EXIF: {}", e)))?;
-        
-        let mut metadata = FileMetadata::default();
+    extract_exif_internal(path)
+}
+
+fn extract_exif_internal(path: &Path) -> Result<FileMetadata> {
+    // OPTIMIZATION #4: Use blocking file I/O in blocking context
+    let file = std::fs::File::open(path)
+        .map_err(|e| ForgError::Io(e))?;
+    
+    // Use larger buffer for better I/O performance (64KB)
+    let mut bufreader = std::io::BufReader::with_capacity(64 * 1024, &file);
+    let exif_data = Reader::new()
+        .read_from_container(&mut bufreader)
+        .map_err(|e| ForgError::Fatal(format!("Failed to read EXIF: {}", e)))?;
+    
+    let mut metadata = FileMetadata::default();
 
         // Extract DateTimeOriginal
         if let Some(datetime_original) = exif_data.get_field(Tag::DateTimeOriginal, In::PRIMARY) {
@@ -134,7 +152,7 @@ pub fn extract_exif(path: &Path) -> Result<FileMetadata> {
         
         // Final fallback to filesystem mtime if no datetime
         if metadata.datetime.is_none() {
-            let metadata_fs = fs::metadata(path)
+            let metadata_fs = std::fs::metadata(path)
                 .map_err(|e| ForgError::Io(e))?;
             let modified = metadata_fs.modified()
                 .map_err(|e| ForgError::Io(e))?;

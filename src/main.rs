@@ -17,10 +17,11 @@ mod video;
 use clap::Parser;
 use cli::Cli;
 
-fn main() {
+#[tokio::main]
+async fn main() {
     let cli = Cli::parse();
     
-    if let Err(e) = cli::run(cli) {
+    if let Err(e) = cli::run(cli).await {
         eprintln!("Error: {}", e);
         std::process::exit(e.exit_code());
     }

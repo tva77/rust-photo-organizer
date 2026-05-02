@@ -2,9 +2,9 @@
 
 use crate::error::Result;
 use crate::progress::ProgressTracker;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use walkdir::{DirEntry, WalkDir};
+use jwalk::{WalkDir, Parallelism};
 
 // Supported image extensions (from research.md §13)
 const IMAGE_EXTENSIONS: &[&str] = &[
@@ -19,16 +19,23 @@ pub fn discover(source: &PathBuf, recursive: bool, progress: &Arc<ProgressTracke
     let mut files = Vec::new();
     let mut skipped_unknown = 0;
 
+    // OPTIMIZATION #8: Use Rayon global pool instead of fixed-size new pool
+    let walker = WalkDir::new(source)
+        .parallelism(Parallelism::RayonDefaultPool {
+            busy_timeout: std::time::Duration::from_millis(10),
+        })
+        .skip_hidden(true);
+
     let walker = if recursive {
-        WalkDir::new(source).into_iter()
+        walker.into_iter()
     } else {
-        WalkDir::new(source).max_depth(1).into_iter()
+        walker.max_depth(1).into_iter()
     };
 
     for entry in walker {
         match entry {
             Ok(entry) => {
-                if is_supported_image(&entry) {
+                if is_supported_image(&entry.path(), &entry.file_type()) {
                     files.push(entry.path().to_path_buf());
                     progress.inc_scan();
                 } else if entry.file_type().is_file() {
@@ -46,18 +53,16 @@ pub fn discover(source: &PathBuf, recursive: bool, progress: &Arc<ProgressTracke
     Ok(files)
 }
 
-fn is_supported_image(entry: &DirEntry) -> bool {
-    if !entry.file_type().is_file() {
+fn is_supported_image(path: &Path, file_type: &std::fs::FileType) -> bool {
+    if !file_type.is_file() {
         return false;
     }
 
     // Skip symlinks by default
-    if entry.file_type().is_symlink() {
+    if file_type.is_symlink() {
         return false;
     }
 
-    let path = entry.path();
-    
     // Skip macOS resource fork metadata files
     if let Some(file_name) = path.file_name() {
         if file_name.to_string_lossy().starts_with("._") {
@@ -66,8 +71,17 @@ fn is_supported_image(entry: &DirEntry) -> bool {
     }
 
     if let Some(ext) = path.extension() {
-        let ext_lower = ext.to_string_lossy().to_lowercase();
-        IMAGE_EXTENSIONS.contains(&ext_lower.as_str())
+        // OPTIMIZATION #10: Case-insensitive comparison without allocation
+        let ext_bytes = ext.as_encoded_bytes();
+        IMAGE_EXTENSIONS.iter().any(|&supported| {
+            if ext_bytes.len() != supported.len() {
+                return false;
+            }
+            ext_bytes.iter().zip(supported.bytes()).all(|(a, b)| {
+                // ASCII case-insensitive comparison
+                a.to_ascii_lowercase() == b.to_ascii_lowercase()
+            })
+        })
     } else {
         false
     }

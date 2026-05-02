@@ -37,6 +37,10 @@ pub enum Commands {
         on_conflict: Option<String>,
         #[arg(long)]
         threads: Option<usize>,
+        #[arg(long, value_name = "N", help = "Max concurrent file I/O operations (default: 4)")]
+        io_concurrency: Option<usize>,
+        #[arg(long, value_name = "N", help = "Files per processing chunk (default: 1000)")]
+        chunk_size: Option<usize>,
         #[arg(long)]
         undo_log: Option<String>,
         #[arg(long)]
@@ -89,7 +93,7 @@ pub enum PresetCommands {
     },
 }
 
-pub fn run(cli: Cli) -> Result<(), ForgError> {
+pub async fn run(cli: Cli) -> Result<(), ForgError> {
     match cli.command {
         Commands::Run {
             source,
@@ -102,22 +106,28 @@ pub fn run(cli: Cli) -> Result<(), ForgError> {
             copy,
             on_conflict,
             threads,
+            io_concurrency,
+            chunk_size,
             undo_log,
             no_progress,
-        } => run::handle_run(
-            source,
-            dest,
-            pattern,
-            folder,
-            preset,
-            dry_run,
-            recursive,
-            copy,
-            on_conflict,
-            threads,
-            undo_log,
-            no_progress,
-        ),
+        } => {
+            run::handle_run(
+                source,
+                dest,
+                pattern,
+                folder,
+                preset,
+                dry_run,
+                recursive,
+                copy,
+                on_conflict,
+                threads,
+                io_concurrency,
+                chunk_size,
+                undo_log,
+                no_progress,
+            ).await
+        }
         Commands::Info { file, output } => {
             info::handle_info(file, output)
         }

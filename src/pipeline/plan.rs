@@ -4,7 +4,7 @@
 #![allow(clippy::let_and_return)]
 
 use crate::config::ConflictMode;
-use crate::error::{ForgError, Result};
+use crate::error::Result;
 use crate::metadata::FileMetadata;
 use crate::pattern::{Pattern, TokenResolver};
 use crate::pipeline::{FileRecord, FileStatus};
@@ -18,23 +18,45 @@ pub fn build_plan(
     dest: &PathBuf,
     conflict_mode: ConflictMode,
 ) -> Result<()> {
-    let mut resolver = TokenResolver::new();
-    let mut used_destinations: HashSet<PathBuf> = HashSet::new();
+    use rayon::prelude::*;
+    
+    // OPTIMIZATION #10: Parallelize destination resolution (independent per record)
+    // Phase 1: Resolve all destinations in parallel
+    let resolved_dests: Vec<std::result::Result<PathBuf, String>> = records
+        .par_iter()
+        .map(|record| {
+            let mut resolver = TokenResolver::new();
+            let default_metadata = FileMetadata::default();
+            let metadata = record.metadata.as_ref().unwrap_or(&default_metadata);
+            
+            // Resolve folder pattern
+            let folder_path = resolver
+                .resolve(folder_pattern, metadata, &record.source, dest)
+                .map_err(|e| format!("Failed to resolve folder: {}", e))?;
 
-    for record in records.iter_mut() {
-        // Resolve folder pattern
-        let folder_path = resolver
-            .resolve(folder_pattern, &record.metadata.as_ref().unwrap_or(&FileMetadata::default()), &record.source, dest)
-            .map_err(|e| ForgError::BadPattern(format!("Failed to resolve folder: {}", e)))?;
+            let full_dest = dest.join(&folder_path);
 
-        let full_dest = dest.join(&folder_path);
+            // Resolve filename pattern
+            let filename = resolver
+                .resolve(pattern, metadata, &record.source, &full_dest)
+                .map_err(|e| format!("Failed to resolve filename: {}", e))?;
 
-        // Resolve filename pattern
-        let filename = resolver
-            .resolve(pattern, &record.metadata.as_ref().unwrap_or(&FileMetadata::default()), &record.source, &full_dest)
-            .map_err(|e| ForgError::BadPattern(format!("Failed to resolve filename: {}", e)))?;
-
-        let dest_path = full_dest.join(&filename);
+            Ok(full_dest.join(&filename))
+        })
+        .collect();
+    
+    // Phase 2: Handle conflicts serially (requires mutable state)
+    let mut used_destinations: HashSet<PathBuf> = HashSet::with_capacity(records.len());
+    
+    for (record, resolved_dest) in records.iter_mut().zip(resolved_dests.iter()) {
+        let dest_path = match resolved_dest {
+            Ok(path) => path.clone(),
+            Err(e) => {
+                record.status = FileStatus::Error;
+                record.error = Some(e.clone());
+                continue;
+            }
+        };
 
         // Handle conflicts
         let final_dest = if used_destinations.contains(&dest_path) {

@@ -82,7 +82,10 @@ forg run <source> [options]
 - `-r, --recursive` — Process subdirectories
 - `--copy` — Copy files instead of moving
 - `--on-conflict <strategy>` — Conflict resolution: skip, rename, or overwrite
-- `--threads <n>` — Number of parallel threads
+- `--threads <n>` — Number of CPU threads for parallel EXIF extraction (default: all cores)
+- `--io-concurrency <n>` — Max concurrent file I/O operations (default: 4)
+- `--chunk-size <n>` — Files per processing chunk (default: 1000)
+- `--no-progress` — Disable progress bar output
 - `--undo-log <path>` — Custom undo log location
 
 ### `info` — Show file metadata
@@ -107,6 +110,90 @@ forg preset delete <name>           # Remove a preset
 ```bash
 forg undo [--dry-run] [--undo-log <path>]
 ```
+
+## Performance Tuning
+
+The three parameters that most affect throughput are `--threads`, `--io-concurrency`, and `--chunk-size`. The right values depend on where your files live.
+
+### External HDD via USB
+
+USB drives have high seek latency. Keep threads low to avoid I/O contention and raise `io-concurrency` to hide latency.
+
+```bash
+forg run /Volumes/tvaext/fotos/Tenorshare1 \
+  --preset date-original \
+  --dest /Volumes/tvaext/fotos \
+  -r \
+  --chunk-size 1000 \
+  --threads 2 \
+  --io-concurrency 12
+```
+
+### NAS (network-attached storage, SMB/NFS)
+
+NAS throughput is dominated by network latency. High `io-concurrency` pipelines requests while earlier ones are in-flight. Keep threads moderate.
+
+```bash
+forg run /Volumes/nas/photos \
+  --preset date-original \
+  --dest /Volumes/nas/organized \
+  -r \
+  --chunk-size 500 \
+  --threads 4 \
+  --io-concurrency 32
+```
+
+### Network drive / cloud-mounted (e.g. rclone mount, S3FS)
+
+Cloud-mounted filesystems have very high latency per operation. Maximize concurrency and use smaller chunks so progress is visible earlier.
+
+```bash
+forg run /mnt/cloud/photos \
+  --preset date-original \
+  --dest /mnt/cloud/organized \
+  -r \
+  --chunk-size 200 \
+  --threads 2 \
+  --io-concurrency 64
+```
+
+### Local SSD (internal drive)
+
+Fast random I/O means you can use all CPU cores and a large chunk size.
+
+```bash
+forg run ~/Pictures \
+  --preset date-original \
+  --dest ~/Organized \
+  -r \
+  --chunk-size 2000 \
+  --io-concurrency 8
+```
+
+### Large archive (300K+ files), any drive
+
+Add `--no-progress` to eliminate progress bar overhead and let the pipelined stages run at full speed.
+
+```bash
+forg run /path/to/archive \
+  --preset date-original \
+  --dest /path/to/dest \
+  -r \
+  --chunk-size 1000 \
+  --threads 4 \
+  --io-concurrency 16 \
+  --no-progress
+```
+
+### Parameter Reference
+
+| Parameter | Default | Slow/high-latency drive | Fast local SSD |
+|-----------|---------|------------------------|----------------|
+| `--threads` | all cores | 2–4 | all cores |
+| `--io-concurrency` | 4 | 12–64 | 8–16 |
+| `--chunk-size` | 1000 | 500–1000 | 1000–2000 |
+
+> **Tip:** Run with `--dry-run` first to validate your pattern and destination before moving 350K files.
 
 ## Pattern Syntax
 
