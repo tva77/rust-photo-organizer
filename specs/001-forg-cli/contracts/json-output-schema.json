@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/forg-cli/output-schema/v1",
+  "title": "forg run JSON output (schema v1)",
+  "description": "Emitted to stdout when `--output json` is passed to `forg run`.",
+  "type": "object",
+  "required": ["schema_version", "summary", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "total_discovered",
+        "processed",
+        "skipped",
+        "errors",
+        "dry_run",
+        "duration_secs",
+        "throughput_files_per_min"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "total_discovered": { "type": "integer", "minimum": 0 },
+        "processed":        { "type": "integer", "minimum": 0 },
+        "skipped":          { "type": "integer", "minimum": 0 },
+        "errors":           { "type": "integer", "minimum": 0 },
+        "dry_run":          { "type": "boolean" },
+        "duration_secs":    { "type": "number", "minimum": 0 },
+        "throughput_files_per_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "source":  { "type": "string", "description": "Absolute source path" },
+          "dest":    {
+            "type": ["string", "null"],
+            "description": "Absolute destination path; null if skipped/errored before resolve"
+          },
+          "status":  {
+            "type": "string",
+            "enum": ["moved", "copied", "skipped", "error"]
+          },
+          "error":   {
+            "type": ["string", "null"],
+            "description": "Human-readable error reason; null if no error"
+          }
+        }
+      }
+    }
+  }
+}
